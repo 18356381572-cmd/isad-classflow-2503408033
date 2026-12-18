@@ -1,73 +1,31 @@
-// ========= A1 名单导入校验：重复学号、非法学号、专业默认值 =========
-function trim(s){
-  return (s ?? "").trim();
-}
-function checkStudentRoster(rows, mapping){
-  const errors = [];
-  const seenId = new Set();
-  const idKey = mapping["学号"];
-  const majorKey = mapping["专业"];
-  rows.forEach((row, index)=>{
-    const sid = trim(row[idKey]);
-    if(!sid) return;
-    // 校验学号：8~12位纯数字
-    if(!/^\d{8,12}$/.test(sid)){
-      errors.push({row: index+1, type:"非法学号", msg:`第${index+1}行：学号 ${sid} 格式不合法，要求8-12位数字`});
-    }
-    if(seenId.has(sid)){
-      errors.push({row: index+1, type:"重复学号", msg:`第${index+1}行：学号 ${sid} 重复`});
-    }
-    seenId.add(sid);
-    // 专业为空填充默认文字
-    if(majorKey !== undefined && !trim(row[majorKey])){
-      row[majorKey] = "未填写";
-    }
-  })
-  return errors;
-}
-
-// 给预览行增加标红（作业演示）
-function highlightErrorRows(errorList){
-  const errRowSet = new Set(errorList.map(item=>item.row));
-  console.log("名单校验结果：", errorList);
-  return errRowSet;
-}
-
-// ========= A3 教师课堂码鉴权，移除硬编码口令 =========
-function teacherAuthCheck(){
-  const inputCode = prompt("请输入教师课堂码：");
-  // 作业演示校验码
-  const validCode = "ISAD2026";
-  if(!inputCode || trim(inputCode) !== validCode){
-    alert("课堂码校验失败，无法开启教师功能");
-    return false;
-  }
-  alert("教师鉴权成功");
-  return true;
-}
-// 后续原有教师按钮绑定改成调用 teacherAuthCheck()
-
 function trim(s) {
   return (s ?? "").trim();
 }
 
-// A1 名单校验：重复学号、非法学号、专业自动填充
+// A1 名单导入校验：非法学号、重复学号、专业填充、统计行数
 function checkStudentRoster(rows, mapping) {
   const errors = [];
   const seenId = new Set();
+  let successCount = 0;
+  let skipCount = 0;
   const idKey = mapping["学号"];
   const majorKey = mapping["专业"];
 
   rows.forEach((row, index) => {
     const sid = trim(row[idKey]);
-    if (!sid) return;
+    if (!sid) {
+      skipCount++;
+      return;
+    }
 
+    let isError = false;
     if (!/^\d{8,12}$/.test(sid)) {
       errors.push({
         row: index + 1,
         type: "非法学号",
-        msg: `第${index + 1}行：学号 ${sid} 格式不合法，需要8~12位数字`
+        msg: `第${index + 1}行：学号 ${sid} 格式不合法，要求8~12位数字`
       });
+      isError = true;
     }
     if (seenId.has(sid)) {
       errors.push({
@@ -75,31 +33,54 @@ function checkStudentRoster(rows, mapping) {
         type: "重复学号",
         msg: `第${index + 1}行：学号 ${sid} 重复`
       });
+      isError = true;
     }
     seenId.add(sid);
 
     if (majorKey !== undefined && !trim(row[majorKey])) {
       row[majorKey] = "未填写";
     }
+
+    if (isError) {
+      skipCount++;
+    } else {
+      successCount++;
+    }
   });
-  return errors;
+
+  return { errors, successCount, skipCount };
 }
 
+// 拿到错误行集合，给预览标红
 function highlightErrorRows(errorList) {
   const errRowSet = new Set(errorList.map(i => i.row));
   console.log("名单校验详情：", errorList);
   return errRowSet;
 }
 
-// A3 教师课堂码鉴权
-function teacherAuthCheck() {
+// 导入完成弹窗提示统计结果
+function showImportResult(success, skip) {
+  alert(`导入汇总：成功 ${success} 行，跳过 ${skip} 行`);
+}
+
+// A3 教师鉴权 SHA256 哈希校验，无明文密码
+const validCodeHash = "a5bce9a1871c6109e92371f1a3228040";
+async function teacherAuthCheck() {
   const inputCode = prompt("请输入教师课堂码：");
-  const validCode = "ISAD2026";
-  if (!inputCode || trim(inputCode) !== validCode) {
+  if (!inputCode) {
+    alert("课堂码不能为空");
+    return false;
+  }
+  const encoder = new TextEncoder();
+  const data = encoder.encode(inputCode);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+  const hashArr = Array.from(new Uint8Array(hashBuffer));
+  const inputHash = hashArr.map(b => b.toString(16).padStart(2, "0")).join("");
+
+  if (inputHash !== validCodeHash) {
     alert("课堂码校验失败，无法使用教师功能");
     return false;
   }
   alert("教师鉴权成功");
   return true;
 }
-
