@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<body>
+  <h3>A1 名单导入测试</h3>
+  <textarea id="listInput" rows="8" cols="50">学号,姓名,专业
+20240001,张三,计算机
+20240001,李四,
+202400,王五,中文
+20240002,赵六,历史
+  </textarea>
+  <br>
+  <button onclick="runCheck()">校验名单</button>
+  <div id="result"></div>
+
+  <h3>A3 教师鉴权测试</h3>
+  <button onclick="teacherAuthCheck()">教师登录</button>
+
+<script>
+function trim(s) {
+  return (s ?? "").trim();
+}
+
+function checkStudentRoster(rows, mapping) {
+  const errors = [];
+  const seenId = new Set();
+  let successCount = 0;
+  let skipCount = 0;
+  const idKey = mapping["学号"];
+  const majorKey = mapping["专业"];
+
+  rows.forEach((row, index) => {
+    const sid = trim(row[idKey]);
+    if (!sid) {
+      skipCount++;
+      return;
+    }
+    let isError = false;
+    if (!/^\d{8,12}$/.test(sid)) {
+      errors.push({
+        row: index + 1,
+        type: "非法学号",
+        msg: `第${index + 1}行：学号 ${sid} 格式不合法，要求8~12位数字`
+      });
+      isError = true;
+    }
+    if (seenId.has(sid)) {
+      errors.push({
+        row: index + 1,
+        type: "重复学号",
+        msg: `第${index + 1}行：学号 ${sid} 重复`
+      });
+      isError = true;
+    }
+    seenId.add(sid);
+
+    if (majorKey !== undefined && !trim(row[majorKey])) {
+      row[majorKey] = "未填写";
+    }
+
+    if (isError) {
+      skipCount++;
+    } else {
+      successCount++;
+    }
+  });
+  return { errors, successCount, skipCount };
+}
+
+function highlightErrorRows(errorList) {
+  const errRowSet = new Set(errorList.map(i => i.row));
+  return errRowSet;
+}
+
+function showImportResult(success, skip, errors) {
+  let html = `<p>导入汇总：成功 ${success} 行，跳过 ${skip} 行</p>`;
+  if(errors.length>0){
+    html += "<p>错误：</p>";
+    errors.forEach(e=>html += `<p>${e.msg}</p>`);
+  }
+  document.getElementById("result").innerHTML = html;
+}
+
+function runCheck(){
+  const text = document.getElementById("listInput").value;
+  const lines = text.trim().split("\n");
+  const header = lines[0].split(",");
+  const rows = [];
+  for(let i=1;i<lines.length;i++){
+    const cells = lines[i].split(",");
+    const obj = {};
+    header.forEach((k,idx)=>obj[k.trim()]=cells[idx]||"");
+    rows.push(obj);
+  }
+  const res = checkStudentRoster(rows,{"学号":"学号","专业":"专业"});
+  highlightErrorRows(res.errors);
+  showImportResult(res.successCount, res.skipCount, res.errors);
+}
+
+const validCodeHash = "a5bce9a1871c6109e92371f1a3228040";
+async function teacherAuthCheck() {
+  const inputCode = prompt("请输入教师课堂码：");
+  if (!inputCode) {
+    alert("课堂码不能为空");
+    return false;
+  }
+  const encoder = new TextEncoder();
+  const data = encoder.encode(inputCode);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+  const hashArr = Array.from(new Uint8Array(hashBuffer));
+  const inputHash = hashArr.map(b => b.toString(16).padStart(2, "0")).join("");
+
+  if (inputHash !== validCodeHash) {
+    alert("课堂码校验失败，无法使用教师功能");
+    return false;
+  }
+  alert("教师鉴权成功");
+  return true;
+}
+</script>
+</body>
+</html>
